@@ -1,0 +1,89 @@
+// server.js
+const express = require("express");
+const jwt = require("jsonwebtoken");
+const bodyParser = require("body-parser");
+
+const app = express();
+app.use(bodyParser.json());
+
+// Hardcoded user (for demo purpose)
+const USER = {
+  username: "user1",
+  password: "password123",
+};
+
+// Secret key for signing tokens
+const SECRET_KEY = "mysecretkey";
+
+// Fake account balance
+let accountBalance = 1000;
+
+// ========================================
+// 1️⃣ Login Route — Generate JWT
+// ========================================
+app.post("/login", (req, res) => {
+  const { username, password } = req.body;
+
+  // Validate credentials
+  if (username === USER.username && password === USER.password) {
+    // Create token
+    const token = jwt.sign({ username }, SECRET_KEY, { expiresIn: "1h" });
+    return res.json({ token });
+  } else {
+    return res.status(401).json({ message: "Invalid credentials" });
+  }
+});
+
+// ========================================
+// 2️⃣ Middleware — Verify JWT Token
+// ========================================
+function authenticateToken(req, res, next) {
+  const authHeader = req.headers["authorization"];
+  const token = authHeader && authHeader.split(" ")[1];
+
+  if (!token) return res.status(401).json({ message: "Missing token" });
+
+  jwt.verify(token, SECRET_KEY, (err, user) => {
+    if (err) return res.status(403).json({ message: "Invalid or expired token" });
+    req.user = user;
+    next();
+  });
+}
+
+// ========================================
+// 3️⃣ Protected Routes
+// ========================================
+
+// View Balance
+app.get("/balance", authenticateToken, (req, res) => {
+  res.json({ balance: accountBalance });
+});
+
+// Deposit Money
+app.post("/deposit", authenticateToken, (req, res) => {
+  const { amount } = req.body;
+  if (!amount || amount <= 0) {
+    return res.status(400).json({ message: "Invalid deposit amount" });
+  }
+  accountBalance += amount;
+  res.json({ message: "Deposit successful", balance: accountBalance });
+});
+
+// Withdraw Money
+app.post("/withdraw", authenticateToken, (req, res) => {
+  const { amount } = req.body;
+  if (!amount || amount <= 0) {
+    return res.status(400).json({ message: "Invalid withdrawal amount" });
+  }
+  if (amount > accountBalance) {
+    return res.status(400).json({ message: "Insufficient balance" });
+  }
+  accountBalance -= amount;
+  res.json({ message: "Withdrawal successful", balance: accountBalance });
+});
+
+// ========================================
+// 4️⃣ Start Server
+// ========================================
+const PORT = 3000;
+app.listen(PORT, () => console.log(`🚀 Banking API running on port ${PORT}`));
